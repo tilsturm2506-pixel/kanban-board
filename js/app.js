@@ -172,6 +172,26 @@
     renderStats();
     renderModuleFilter();
     $('#btnUndo').disabled = !undoStack.length;
+    fit();
+  }
+
+  // Spaltenbreite automatisch anpassen: Passen nicht alle Karten in die Höhe,
+  // wird die Spalte um eine weitere Unterspalte breiter (maximal bis zur Board-Breite).
+  const BASE = 300, STEP = 283; // Grundbreite einer Spalte, Breite je zusätzlicher Unterspalte
+  function fit() {
+    if (drag) return;
+    const pad = 2 * Math.max(16, innerWidth * 0.03);
+    const maxN = Math.max(1, Math.floor((board.clientWidth - pad - BASE) / STEP) + 1);
+    board.querySelectorAll('.col').forEach(col => {
+      const list = col.querySelector('.cards');
+      const set = k => {
+        col.style.setProperty('--n', k);
+        col.style.flexBasis = k > 1 ? `${BASE + (k - 1) * STEP}px` : '';
+      };
+      let n = 1;
+      set(1);
+      while (n < maxN && list.scrollHeight > list.clientHeight + 2) set(++n);
+    });
   }
 
   function renderStats() {
@@ -414,6 +434,8 @@
 
   // ---------- Board-Interaktionen ----------
   const board = $('#board');
+  const boardObserver = new ResizeObserver(() => fit());
+  boardObserver.observe(board);
 
   board.addEventListener('click', e => {
     const act = e.target.closest('[data-act]');
@@ -474,8 +496,12 @@
       if (!list) return;
       let ph = board.querySelector('.ph');
       if (!ph) { ph = document.createElement('div'); ph.className = 'ph'; }
-      const next = [...list.querySelectorAll('.card:not(.dragging)')]
-        .find(c => { const r = c.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      // Erste Karte "hinter" dem Mauszeiger: in einer Unterspalte weiter rechts
+      // oder in derselben Unterspalte weiter unten
+      const next = [...list.querySelectorAll('.card:not(.dragging)')].find(c => {
+        const r = c.getBoundingClientRect();
+        return r.left > e.clientX || (e.clientX <= r.right && e.clientY < r.top + r.height / 2);
+      });
       if (next) { if (ph.nextElementSibling !== next) list.insertBefore(ph, next); }
       else if (ph.parentElement !== list || ph.nextElementSibling) list.append(ph);
     } else {
