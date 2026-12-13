@@ -161,7 +161,7 @@
             <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="16" cy="10" r="2"/></svg>
           </button>
         </header>
-        <div class="cards" data-drop="${esc(c.id)}">${shown.map(t => cardHTML(t, c.done)).join('') || emptyHTML(all.length, i === 0)}</div>
+        <div class="cards" data-drop="${esc(c.id)}"><div class="sub">${shown.map(t => cardHTML(t, c.done)).join('') || emptyHTML(all.length, i === 0)}</div></div>
         <form class="quick" data-col="${esc(c.id)}">
           <input name="t" placeholder="Aufgabe hinzufügen" aria-label="Neue Aufgabe in ${esc(c.name)}" autocomplete="off">
           <button class="btn" aria-label="Hinzufügen">+</button>
@@ -176,21 +176,65 @@
   }
 
   // Spaltenbreite automatisch anpassen: Passen nicht alle Karten in die Höhe,
-  // wird die Spalte um eine weitere Unterspalte breiter (maximal bis zur Board-Breite).
-  const BASE = 300, STEP = 283; // Grundbreite einer Spalte, Breite je zusätzlicher Unterspalte
+  // wird die Spalte um Unterspalten breiter (maximal bis zur Board-Breite).
+  // Die Karten werden in Reihenfolge möglichst gleichmäßig auf die Unterspalten verteilt.
+  const BASE = 300, STEP = 283, GAP = 12; // Grundbreite, Breite je weiterer Unterspalte, Abstand
+
+  // Karten (Höhen hs) der Reihe nach in Gruppen packen, jede Gruppe höchstens H hoch
+  function pack(hs, H) {
+    const groups = [[]];
+    let h = 0;
+    hs.forEach((x, i) => {
+      const cur = groups[groups.length - 1];
+      if (cur.length && h + GAP + x > H) { groups.push([i]); h = x; }
+      else { h = cur.length ? h + GAP + x : x; cur.push(i); }
+    });
+    return groups;
+  }
+
   function fit() {
     if (drag) return;
-    const pad = 2 * Math.max(16, innerWidth * 0.03);
-    const maxN = Math.max(1, Math.floor((board.clientWidth - pad - BASE) / STEP) + 1);
+    const bs = getComputedStyle(board);
+    const boardH = board.clientHeight - parseFloat(bs.paddingTop) - parseFloat(bs.paddingBottom);
+    const boardW = board.clientWidth - parseFloat(bs.paddingLeft) - parseFloat(bs.paddingRight);
+    const maxN = Math.max(1, Math.floor((boardW - BASE) / STEP) + 1);
+
     board.querySelectorAll('.col').forEach(col => {
       const list = col.querySelector('.cards');
-      const set = k => {
-        col.style.setProperty('--n', k);
-        col.style.flexBasis = k > 1 ? `${BASE + (k - 1) * STEP}px` : '';
-      };
-      let n = 1;
-      set(1);
-      while (n < maxN && list.scrollHeight > list.clientHeight + 2) set(++n);
+      const cards = [...list.querySelectorAll('.card')];
+      const ls = getComputedStyle(list);
+      // Verfügbare Höhe für Karten = Board-Höhe minus Spaltenkopf, Eingabefeld und Innenabstand
+      const avail = boardH - (col.offsetHeight - list.clientHeight) - parseFloat(ls.paddingTop) - parseFloat(ls.paddingBottom);
+      const hs = cards.map(c => c.offsetHeight); // offsetHeight ignoriert Hover-Drehung
+      const total = hs.reduce((a, b) => a + b, 0) + GAP * Math.max(0, hs.length - 1);
+
+      let groups = [cards.map((_, i) => i)];
+      if (cards.length > 1 && maxN > 1 && total > avail) {
+        const n = Math.min(pack(hs, avail).length, maxN);
+        // Kleinste Höhe suchen, bei der n Unterspalten reichen -> gleichmäßige Verteilung
+        let lo = Math.max(...hs), hi = total;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi) / 2);
+          if (pack(hs, mid).length <= n) hi = mid; else lo = mid + 1;
+        }
+        groups = pack(hs, lo);
+      }
+
+      // Nur umbauen, wenn sich die Aufteilung ändert
+      const subs = [...list.querySelectorAll('.sub')];
+      const same = subs.length === groups.length
+        && groups.every((g, k) => g.length === subs[k].querySelectorAll('.card').length);
+      if (same) return;
+
+      col.style.flexBasis = groups.length > 1 ? `${BASE + (groups.length - 1) * STEP}px` : '';
+      cards.forEach(c => subs[0].append(c));
+      subs.slice(1).forEach(sub => sub.remove());
+      groups.slice(1).forEach(g => {
+        const sub = document.createElement('div');
+        sub.className = 'sub';
+        g.forEach(i => sub.append(cards[i]));
+        list.append(sub);
+      });
     });
   }
 
@@ -436,6 +480,7 @@
   const board = $('#board');
   const boardObserver = new ResizeObserver(() => fit());
   boardObserver.observe(board);
+  document.fonts?.ready.then(fit); // nach dem Laden der Schriften neu messen
 
   board.addEventListener('click', e => {
     const act = e.target.closest('[data-act]');
@@ -472,7 +517,8 @@
   let colTarget = -1;  // Zielposition beim Spalten-Verschieben
 
   function cleanup() {
-    board.querySelectorAll('.ph').forEach(p => p.remove());
+    // Platzhalter entfernen; ein als Ablagefläche markierter Hinweis bleibt stehen
+    board.querySelectorAll('.ph').forEach(p => (p.classList.contains('empty') ? p.classList.remove('ph') : p.remove()));
     board.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(el => el.classList.remove('dragging', 'drop-before', 'drop-after'));
     drag = null;
     colTarget = -1;
@@ -494,6 +540,16 @@
     if (drag.type === 'card') {
       const list = e.target.closest('.col')?.querySelector('.cards');
       if (!list) return;
+      // Leere Spalte: den Hinweis selbst als Ablagefläche markieren (nicht ausblenden,
+      // sonst verwirft der Browser das Ablegen, weil das Element unter dem Mauszeiger verschwindet)
+      const hint = list.querySelector('.empty');
+      if (hint && !list.querySelector('.card:not(.dragging)')) {
+        board.querySelectorAll('.ph:not(.empty)').forEach(p => p.remove());
+        board.querySelectorAll('.empty.ph').forEach(h => h !== hint && h.classList.remove('ph'));
+        hint.classList.add('ph');
+        return;
+      }
+      board.querySelectorAll('.empty.ph').forEach(h => h.classList.remove('ph'));
       let ph = board.querySelector('.ph');
       if (!ph) { ph = document.createElement('div'); ph.className = 'ph'; }
       // Erste Karte "hinter" dem Mauszeiger: in einer Unterspalte weiter rechts
@@ -502,8 +558,11 @@
         const r = c.getBoundingClientRect();
         return r.left > e.clientX || (e.clientX <= r.right && e.clientY < r.top + r.height / 2);
       });
-      if (next) { if (ph.nextElementSibling !== next) list.insertBefore(ph, next); }
-      else if (ph.parentElement !== list || ph.nextElementSibling) list.append(ph);
+      if (next) { if (ph.nextElementSibling !== next) next.before(ph); }
+      else {
+        const last = [...list.querySelectorAll('.sub')].pop();
+        if (ph.parentElement !== last || ph.nextElementSibling) last.append(ph);
+      }
     } else {
       const cols = [...board.querySelectorAll('.col')];
       let idx = cols.findIndex(c => { const r = c.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; });
@@ -523,10 +582,10 @@
     if (d.type === 'card') {
       const ph = board.querySelector('.ph');
       if (ph) {
-        const colId = ph.parentElement.dataset.drop;
-        let n = ph.nextElementSibling;
-        while (n && (!n.classList.contains('card') || n.dataset.id === d.id)) n = n.nextElementSibling;
-        const nextId = n?.dataset.id;
+        const colId = ph.closest('.cards').dataset.drop;
+        // Nächste Karte nach dem Platzhalter (über alle Unterspalten hinweg)
+        const order = [...ph.closest('.cards').querySelectorAll('.card:not(.dragging), .ph')];
+        const nextId = order[order.indexOf(ph) + 1]?.dataset.id;
         cleanup();
         change(() => {
           const i = state.tasks.findIndex(t => t.id === d.id);
