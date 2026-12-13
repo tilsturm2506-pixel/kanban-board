@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taskflow</title>
+<meta name="claude:search" content="Taskflow ist ein farbenfrohes Kanban-Board zum Verwalten von Studienaufgaben. Aufgaben werden als Karten zwischen Spalten wie To Do, In Arbeit und Erledigt verschoben und tragen Modul-Tags, Deadlines, Prioritäten, Notizen und Checklisten. Spalten lassen sich anlegen, umbenennen, einfärben und umsortieren; Suche, Filter sowie JSON-Export und -Import sind eingebaut. Ähnlich wie Trello als persönlicher Aufgabenplaner.">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Taskflow">
+<meta name="theme-color" content="#3355ff">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <h1>Taskflow</h1>
+    <p id="stats" class="stats"></p>
+  </div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Suchen …" aria-label="Aufgaben durchsuchen" autocomplete="off">
+    <select id="fModule" aria-label="Nach Modul filtern"></select>
+    <select id="fPrio" aria-label="Nach Priorität filtern">
+      <option value="">Alle Prioritäten</option>
+      <option value="high">Hoch</option>
+      <option value="mid">Mittel</option>
+      <option value="low">Niedrig</option>
+    </select>
+    <button id="btnNew" class="btn primary" type="button">Neue Aufgabe</button>
+    <button id="btnModules" class="btn" type="button">Module</button>
+    <button id="btnUndo" class="btn" type="button" title="Rückgängig (Strg/Cmd + Z)">Rückgängig</button>
+    <button id="btnExport" class="btn" type="button">Export</button>
+    <button id="btnImport" class="btn" type="button">Import</button>
+    <input id="fileImport" type="file" accept="application/json,.json" hidden>
+  </div>
+</header>
+
+<main id="board" class="board" aria-label="Kanban-Board"></main>
+
+<!-- Dialog: Aufgabe anlegen / bearbeiten -->
+<dialog id="dlgTask">
+  <form id="formTask" method="dialog">
+    <h2 id="tHead">Aufgabe bearbeiten</h2>
+    <label class="f">Titel<input id="tName" required autocomplete="off"></label>
+    <div class="row">
+      <label class="f">Modul<select id="tModule"></select></label>
+      <label class="f">Priorität
+        <select id="tPrio">
+          <option value="">Keine</option>
+          <option value="low">Niedrig</option>
+          <option value="mid">Mittel</option>
+          <option value="high">Hoch</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <label class="f">Deadline<input id="tDue" type="date"></label>
+      <label class="f">Spalte<select id="tCol"></select></label>
+    </div>
+    <label class="f">Notizen<textarea id="tNotes" rows="4"></textarea></label>
+    <fieldset class="checks">
+      <legend>Checkliste</legend>
+      <ul id="tChecks"></ul>
+      <div class="add-line">
+        <input id="tCheckNew" placeholder="Unteraufgabe hinzufügen" aria-label="Neue Unteraufgabe" autocomplete="off">
+        <button id="tCheckAdd" class="btn" type="button">Hinzufügen</button>
+      </div>
+    </fieldset>
+    <div class="actions">
+      <button id="tDelete" class="btn danger" type="button">Löschen</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" data-close>Abbrechen</button>
+      <button id="tSave" class="btn primary" type="submit">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dialog: Spalte anlegen / bearbeiten -->
+<dialog id="dlgCol">
+  <form id="formCol" method="dialog">
+    <h2 id="cHead">Spalte bearbeiten</h2>
+    <label class="f">Name<input id="cName" required autocomplete="off"></label>
+    <div class="f">Farbe<div id="cColors"></div></div>
+    <label class="tick"><input id="cDone" type="checkbox"> Aufgaben in dieser Spalte gelten als erledigt</label>
+    <div class="actions">
+      <button id="cDelete" class="btn danger" type="button">Spalte löschen</button>
+      <span class="spacer"></span>
+      <button class="btn" type="button" data-close>Abbrechen</button>
+      <button class="btn primary" type="submit">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dialog: Module verwalten -->
+<dialog id="dlgModules">
+  <form id="formModules" method="dialog">
+    <h2>Module</h2>
+    <ul id="mList" class="mlist"></ul>
+    <div class="add-line">
+      <input id="mNew" placeholder="Neues Modul, z. B. Programmieren I" aria-label="Neues Modul" autocomplete="off">
+      <button id="mAdd" class="btn" type="button">Hinzufügen</button>
+    </div>
+    <div class="actions">
+      <span class="spacer"></span>
+      <button class="btn" type="button" data-close>Abbrechen</button>
+      <button class="btn primary" type="submit">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
